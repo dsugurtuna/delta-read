@@ -56,22 +56,58 @@ def compute_pps_inclusion_probs(
     return np.clip(pi, 1e-12, 1.0)
 
 
-def systematic_randomized_pps(pi: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Exact Hartley-Rao / Goodman-Kish Systematic PPS: fixed |S|=n and exact P(k in S)=pi_k."""
+def _systematic_pps_along(
+    pi: np.ndarray, order: np.ndarray, rng: np.random.Generator
+) -> np.ndarray:
+    """Fixed-|S| systematic PPS along a caller-supplied index order with exact P(k in S)=pi_k."""
+    K, n = pi.size, round(float(np.sum(pi)))
+    cum = np.cumsum(pi[order])
+    cum[-1] = float(n)
+    targets = float(rng.random()) + np.arange(n, dtype=np.float64)
+    pos = np.clip(np.searchsorted(cum, targets, side="right"), 0, K - 1)
+    return np.sort(order[pos].astype(np.int64))
+
+
+def _validate_pps_probs(pi: np.ndarray) -> tuple[np.ndarray, int, int]:
     pi = np.asarray(pi, dtype=np.float64)
     if pi.ndim != 1 or not np.isfinite(pi).all() or np.any(pi <= 0) or np.any(pi > 1):
         raise ValueError("invalid inclusion probabilities")
     K, n = pi.size, round(float(np.sum(pi)))
     if n < 1 or abs(pi.sum() - n) > 1e-8:
         raise ValueError("inclusion probabilities must sum to a positive integer")
+    return pi, K, n
+
+
+def systematic_randomized_pps(pi: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Exact Hartley-Rao / Goodman-Kish Systematic PPS: fixed |S|=n and exact P(k in S)=pi_k."""
+    pi, K, n = _validate_pps_probs(pi)
     if n >= K:
         return np.arange(K, dtype=np.int64)
-    order = rng.permutation(K)
-    cum = np.cumsum(pi[order])
-    cum[-1] = float(n)
-    targets = float(rng.random()) + np.arange(n, dtype=np.float64)
-    pos = np.clip(np.searchsorted(cum, targets, side="right"), 0, K - 1)
-    return np.sort(order[pos].astype(np.int64))
+    return _systematic_pps_along(pi, rng.permutation(K), rng)
+
+
+def systematic_ordered_pps(pi: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Systematic PPS in natural z-order (Cavalieri / stereology proportionator)."""
+    pi, K, n = _validate_pps_probs(pi)
+    if n >= K:
+        return np.arange(K, dtype=np.int64)
+    return _systematic_pps_along(pi, np.arange(K, dtype=np.int64), rng)
+
+
+def _delta_read_weights(rec: dict[str, Any]) -> np.ndarray:
+    K = rec["a"].size
+    sym = (
+        rec["sym"] / (float(np.mean(rec["sym"])) + 1e-8)
+        if float(np.mean(rec["sym"])) > 1e-12
+        else np.zeros(K)
+    )
+    ent = (
+        rec["ent"] / (float(np.mean(rec["ent"])) + 1e-8)
+        if float(np.mean(rec["ent"])) > 1e-12
+        else np.zeros(K)
+    )
+    # Any patient-wide multiplier cancels when the budget is per patient.
+    return sym + 0.5 * ent
 
 
 def select_slabs(
@@ -83,6 +119,9 @@ def select_slabs(
         return np.sort(rng.choice(K, size=n, replace=False).astype(np.int64)), np.full(
             K, n / K, dtype=np.float64
         )
+    if policy == "systematic_z":
+        pi = np.full(K, n / K, dtype=np.float64)
+        return systematic_ordered_pps(pi, rng), pi
     if policy == "disagreement_pps":
         pi = compute_pps_inclusion_probs(rec["sym"], n, 0.20)
         return systematic_randomized_pps(pi, rng), pi
@@ -96,19 +135,11 @@ def select_slabs(
         # It supplies no design probabilities for unselected slabs.
         return selected, np.full(K, np.nan)
     if policy == "delta_read":
-        sym = (
-            rec["sym"] / (float(np.mean(rec["sym"])) + 1e-8)
-            if float(np.mean(rec["sym"])) > 1e-12
-            else np.zeros(K)
-        )
-        ent = (
-            rec["ent"] / (float(np.mean(rec["ent"])) + 1e-8)
-            if float(np.mean(rec["ent"])) > 1e-12
-            else np.zeros(K)
-        )
-        # Any patient-wide multiplier cancels when the budget is per patient.
-        pi = compute_pps_inclusion_probs(sym + 0.5 * ent, n, 0.20)
+        pi = compute_pps_inclusion_probs(_delta_read_weights(rec), n, 0.20)
         return systematic_randomized_pps(pi, rng), pi
+    if policy == "proportionator_z":
+        pi = compute_pps_inclusion_probs(_delta_read_weights(rec), n, 0.20)
+        return systematic_ordered_pps(pi, rng), pi
     raise ValueError(f"Unknown policy: {policy}")
 
 
@@ -132,12 +163,19 @@ def monte_carlo_benchmark(
     seed: int = 42,
     *,
     include_disagreement_pps: bool = False,
+    include_systematic_z: bool = False,
+    include_proportionator_z: bool = False,
 ) -> dict[str, Any]:
     if not records or n_trials < 2 or not all(0 < b <= 1 for b in budgets):
         raise ValueError("require records, at least two trials and budgets in (0,1]")
     policies = ("uniform", "entropy", "disagreement_only", "delta_read")
     if include_disagreement_pps:
         policies = policies + ("disagreement_pps",)
+    if include_systematic_z:
+        policies = policies + ("systematic_z",)
+    if include_proportionator_z:
+        policies = policies + ("proportionator_z",)
+    _extra_stream_id = {"systematic_z": 1, "proportionator_z": 2}
     if len({round(b * 100) for b in budgets}) != len(budgets):
         raise ValueError("budgets must have distinct rounded percentages")
     for r in records:
@@ -169,12 +207,13 @@ def monte_carlo_benchmark(
         by_budget[bkey] = {}
         uni_var = None
         for pol in policies:
-            # An extra baseline must leave the original V3 draw sequence unchanged.
-            draws = (
-                np.random.default_rng([seed, round(b * 100)])
-                if pol == "disagreement_pps"
-                else rng
-            )
+            # Extra baselines use independent RNG streams so existing draws stay bit-identical.
+            if pol == "disagreement_pps":
+                draws = np.random.default_rng([seed, round(b * 100)])
+            elif pol in _extra_stream_id:
+                draws = np.random.default_rng([seed, round(b * 100), _extra_stream_id[pol]])
+            else:
+                draws = rng
             ests = np.empty(n_trials, dtype=np.float64)
             for t in range(n_trials):
                 tot = 0.0

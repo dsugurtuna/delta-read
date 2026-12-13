@@ -143,12 +143,68 @@ class TestReader(unittest.TestCase):
     def test_extra_baseline_does_not_change_draws(self):
         x = monte_carlo_benchmark([self.rec], (0.15, 0.5), 30)
         y = monte_carlo_benchmark(
-            [self.rec], (0.15, 0.5), 30, include_disagreement_pps=True
+            [self.rec],
+            (0.15, 0.5),
+            30,
+            include_disagreement_pps=True,
+            include_systematic_z=True,
+            include_proportionator_z=True,
         )
         for table in y["by_budget"].values():
-            self.assertIn("disagreement_pps", table)
-            del table["disagreement_pps"]
+            for extra in ("disagreement_pps", "systematic_z", "proportionator_z"):
+                self.assertIn(extra, table)
+                del table[extra]
         self.assertEqual(x, y)
+
+    def test_ordered_z_baselines_unbiased(self):
+        r = self.rec
+        truth = (r["a"].sum() - r["y"].sum()) ** 2 - (r["b"].sum() - r["y"].sum()) ** 2
+        for pol in ("systematic_z", "proportionator_z"):
+            rng = np.random.default_rng(77)
+            counts = np.zeros(r["y"].size)
+            pi_ref = None
+            for _ in range(4000):
+                sel, pi = select_slabs(pol, r, 2, rng)
+                pi_ref = pi
+                self.assertEqual(len(set(sel)), 2)
+                counts[sel] += 1
+            np.testing.assert_allclose(pi_ref.sum(), 2.0)
+            self.assertLess(np.max(np.abs(pi_ref - counts / 4000)), 0.03)
+            _, pi1 = select_slabs(pol, r, 1, np.random.default_rng(9))
+            est = sum(
+                pi1[i] * estimate_patient_gain(r, np.array([i]), pi1)
+                for i in range(len(pi1))
+            )
+            self.assertAlmostEqual(est, truth)
+
+    def test_multipair_replay_and_csv_export(self):
+        from tempfile import TemporaryDirectory
+        from delta_read.__main__ import replay_file
+
+        rec_list = [{k: v.tolist() for k, v in self.rec.items()}]
+        payload = {
+            "models": {
+                "resunet_15": {
+                    "dice": 0.75,
+                    "distal_recall": 0.21,
+                    "vol_rmse_ml": 15.2,
+                    "ratio_rmse_ml_per_l": 3.0,
+                }
+            },
+            "pairs": {
+                "resunet_15__vs__swin_15": rec_list,
+                "resunet_100__vs__swin_100": rec_list,
+            },
+        }
+        with TemporaryDirectory() as tmp:
+            p = Path(tmp) / "slabs.json"
+            out_dir = Path(tmp) / "csvs"
+            p.write_text(json.dumps(payload), encoding="utf-8")
+            res = replay_file(p, write_csvs=out_dir)
+            self.assertIn("resunet_15__vs__swin_15", res["pairs"])
+            self.assertTrue((out_dir / "models.csv").is_file())
+            self.assertTrue((out_dir / "observed.csv").is_file())
+            self.assertTrue((out_dir / "pairs.csv").is_file())
 
     def test_no_correction_for_deterministic_topk(self):
         selected, pi = select_slabs(

@@ -8,6 +8,7 @@ import math
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from monai.networks.nets import SwinUNETR, UNet
 from scipy import ndimage
 from torch import nn
 
+from delta_read.reader import summarize
 from delta_read.sampling import monte_carlo_benchmark, partition_z_slabs
 
 
@@ -74,6 +76,7 @@ def build_slab_records(
         recs.append(
             {
                 "patient_id": s.patient_id,
+                "z_spans": [list(span) for span in slabs],
                 "a": np.asarray(
                     [float(np.sum(ma[z0:z1])) * s.voxel_ml for z0, z1 in slabs],
                     dtype=np.float64,
@@ -771,8 +774,65 @@ def evaluate_predictions(
     }
 
 
+def _build_pilot_model(
+    arch: str, patch: tuple[int, int, int], ssl_path: Path
+) -> tuple[nn.Module, dict[str, Any]]:
+    if arch == "resunet":
+        return build_resunet3d(), {
+            "steps": 240,
+            "max_bs": 72,
+            "target_frac": 0.86,
+            "base_lr": 1.5e-3,
+            "max_lr": 3e-3,
+            "lr_ref_bs": 8.0,
+        }
+    model, loaded = build_ssl_swin_unetr3d(48, patch, False, ssl_path)
+    if loaded[0] < 100:
+        raise ValueError("Check Swin checkpoint compatibility")
+    return model, {
+        "steps": 360,
+        "max_bs": 28,
+        "target_frac": 0.88,
+        "base_lr": 6e-4,
+        "max_lr": 1e-3,
+        "lr_ref_bs": 4.0,
+        "encoder_lr_scale": 0.35,
+    }
+
+
+def _train_phase(
+    train_samples: list[VolumeSample],
+    test_samples: list[VolumeSample],
+    slab_masks: list[np.ndarray],
+    phase_suffix: str,
+    dev: torch.device,
+    patch: tuple[int, int, int],
+    ssl_path: Path,
+    output: Path,
+    seed: int,
+) -> tuple[dict[str, dict[str, Any]], dict[str, list[np.ndarray]]]:
+    staged = stage_samples_on_device(train_samples, slab_masks, dev, seed=seed)
+    models_meta: dict[str, dict[str, Any]] = {}
+    phase_probs: dict[str, list[np.ndarray]] = {}
+    for arch in ("resunet", "swin"):
+        tag = f"{arch}_{phase_suffix}"
+        model, opt = _build_pilot_model(arch, patch, ssl_path)
+        model, stats = train_sparse_3d_model(
+            model, staged, device=dev, patch_size=patch, tag=tag, seed=seed, **opt
+        )
+        torch.save(model.state_dict(), output / f"{tag}.pt")
+        pred = [predict_full_volume(model, s, dev, patch) for s in test_samples]
+        phase_probs[tag] = pred
+        models_meta[tag] = {**stats, **evaluate_predictions(test_samples, pred, 2)}
+        del model
+        torch.cuda.empty_cache()
+    del staged
+    torch.cuda.empty_cache()
+    return models_meta, phase_probs
+
+
 def run(aeropath_dir: Path, ssl_path: Path, output: Path, seed: int = 42):
-    """Fit the two 15% models for the main pilot and save replayable summaries."""
+    """Fit all four V3 pilot predictors (15% and 100% slabs) and freeze slab records."""
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("Pilot training requires a CUDA GPU supporting BF16")
     if not ssl_path.is_file():
@@ -787,53 +847,51 @@ def run(aeropath_dir: Path, ssl_path: Path, output: Path, seed: int = 42):
     train = [x for i, x in enumerate(data) if i % 3 != 2]
     test = [x for i, x in enumerate(data) if i % 3 == 2]
     rng = np.random.default_rng(seed)
-    masks = [build_sparse_slab_mask(s.ct.shape, 0.15, 8, rng) for s in train]
-    staged = stage_samples_on_device(train, masks, dev, seed=seed)
-    results = {"seed": seed, "test_ids": [s.patient_id for s in test], "models": {}}
-    probs = []
-    for name in ("resunet", "swin"):
-        if name == "resunet":
-            model = build_resunet3d()
-            opt = {
-                "steps": 240,
-                "max_bs": 72,
-                "target_frac": 0.86,
-                "base_lr": 1.5e-3,
-                "max_lr": 3e-3,
-                "lr_ref_bs": 8.0,
-            }
-        else:
-            model, loaded = build_ssl_swin_unetr3d(48, patch, False, ssl_path)
-            if loaded[0] < 100:
-                raise ValueError("Check Swin checkpoint compatibility")
-            opt = {
-                "steps": 360,
-                "max_bs": 28,
-                "target_frac": 0.88,
-                "base_lr": 6e-4,
-                "max_lr": 1e-3,
-                "lr_ref_bs": 4.0,
-                "encoder_lr_scale": 0.35,
-            }
-        model, stats = train_sparse_3d_model(
-            model, staged, device=dev, patch_size=patch, tag=name, seed=seed, **opt
+    m15 = [build_sparse_slab_mask(s.ct.shape, 0.15, 8, rng) for s in train]
+    m100 = [np.ones(s.ct.shape, dtype=np.uint8) for s in train]
+
+    models_meta: dict[str, dict[str, Any]] = {}
+    all_probs: dict[str, list[np.ndarray]] = {}
+    for suffix, masks in (("15", m15), ("100", m100)):
+        meta, probs = _train_phase(
+            train, test, masks, suffix, dev, patch, ssl_path, output, seed
         )
-        torch.save(model.state_dict(), output / (name + ".pt"))
-        pred = [predict_full_volume(model, s, dev, patch) for s in test]
-        probs.append(pred)
-        results["models"][name] = {
-            "training": stats,
-            "metrics": evaluate_predictions(test, pred, 2),
-        }
-        del model
-        torch.cuda.empty_cache()
-    records = build_slab_records(test, *probs, slab_slices=8)
+        models_meta.update(meta)
+        all_probs.update(probs)
+
+    model_order = ("resunet_15", "swin_15", "resunet_100", "swin_100")
+    pairs_records = {
+        f"{a}__vs__{b}": build_slab_records(
+            test, all_probs[a], all_probs[b], slab_slices=8
+        )
+        for a, b in combinations(model_order, 2)
+    }
+    primary_records = pairs_records["resunet_15__vs__swin_15"]
     (output / "records.json").write_text(
-        json.dumps(records, default=lambda v: v.tolist(), allow_nan=False)
+        json.dumps(primary_records, default=lambda v: v.tolist(), allow_nan=False)
     )
-    results["sampling"] = monte_carlo_benchmark(
-        records, n_trials=2000, seed=seed, include_disagreement_pps=True
+    slabs_payload = {"seed": seed, "models": models_meta, "pairs": pairs_records}
+    (output / "slabs.json").write_text(
+        json.dumps(slabs_payload, default=lambda v: v.tolist(), allow_nan=False)
     )
+    sampling = {
+        pair_name: monte_carlo_benchmark(
+            recs,
+            n_trials=2000,
+            seed=seed,
+            include_disagreement_pps=True,
+            include_systematic_z=True,
+            include_proportionator_z=True,
+        )
+        for pair_name, recs in pairs_records.items()
+    }
+    results = {
+        "seed": seed,
+        "test_ids": [s.patient_id for s in test],
+        "models": models_meta,
+        "sampling": sampling["resunet_15__vs__swin_15"],
+        "all_pairs_sampling": sampling,
+    }
     (output / "report.json").write_text(json.dumps(results, indent=2, allow_nan=False))
 
 
