@@ -149,9 +149,10 @@ class TestReader(unittest.TestCase):
             include_disagreement_pps=True,
             include_systematic_z=True,
             include_proportionator_z=True,
+            include_disagreement_z=True,
         )
         for table in y["by_budget"].values():
-            for extra in ("disagreement_pps", "systematic_z", "proportionator_z"):
+            for extra in ("disagreement_pps", "systematic_z", "proportionator_z", "disagreement_z"):
                 self.assertIn(extra, table)
                 del table[extra]
         self.assertEqual(x, y)
@@ -159,7 +160,7 @@ class TestReader(unittest.TestCase):
     def test_ordered_z_baselines_unbiased(self):
         r = self.rec
         truth = (r["a"].sum() - r["y"].sum()) ** 2 - (r["b"].sum() - r["y"].sum()) ** 2
-        for pol in ("systematic_z", "proportionator_z"):
+        for pol in ("systematic_z", "proportionator_z", "disagreement_z"):
             rng = np.random.default_rng(77)
             counts = np.zeros(r["y"].size)
             pi_ref = None
@@ -207,7 +208,7 @@ class TestReader(unittest.TestCase):
             self.assertTrue((out_dir / "pairs.csv").is_file())
 
     def test_plan_supports_z_ordered_policies(self):
-        for pol in ("systematic_z", "proportionator_z"):
+        for pol in ("systematic_z", "proportionator_z", "disagreement_z"):
             p = plan(self.a, self.b, spacing=self.sp, reads=2, seed=11, policy=pol)
             self.assertEqual(p["policy"], pol)
             self.assertEqual(len(p["slabs"]), 2)
@@ -225,8 +226,8 @@ class TestReader(unittest.TestCase):
             obs = {(r["budget_pct"], r["policy"]): r for r in csv.DictReader(f)}
         with (pilot_dir / "pairs.csv").open(encoding="utf-8") as f:
             pairs_csv = {(r["pair"], r["budget_pct"], r["policy"]): r for r in csv.DictReader(f)}
-        self.assertEqual(len(obs), 35)
-        self.assertEqual(len(pairs_csv), 210)
+        self.assertEqual(len(obs), 40)
+        self.assertEqual(len(pairs_csv), 240)
 
         primary = [
             {**r, **{k: np.asarray(r[k], dtype=np.float64) for k in ("a", "b", "y", "sym", "ent")}}
@@ -237,6 +238,7 @@ class TestReader(unittest.TestCase):
             include_disagreement_pps=True,
             include_systematic_z=True,
             include_proportionator_z=True,
+            include_disagreement_z=True,
         )
         for pol, st in res["by_budget"]["15%"].items():
             self.assertAlmostEqual(st["rmse"], float(obs[("15", pol)]["rmse_ml2"]), places=3)
@@ -251,8 +253,9 @@ class TestReader(unittest.TestCase):
             budgets=(0.30,),
             include_systematic_z=True,
             include_proportionator_z=True,
+            include_disagreement_z=True,
         )
-        for pol in ("systematic_z", "proportionator_z"):
+        for pol in ("systematic_z", "proportionator_z", "disagreement_z"):
             self.assertAlmostEqual(
                 close_res["by_budget"]["30%"][pol]["rmse"],
                 float(pairs_csv[("resunet_15__vs__resunet_100", "30", pol)]["rmse_ml2"]),

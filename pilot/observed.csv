@@ -6,6 +6,7 @@ budget_pct,policy,bias_ml2,rmse_ml2,sign_pct,vrf_vs_uniform
 5,disagreement_pps,-0.0047,179.8827,99.3,4.42
 5,systematic_z,-9.7134,365.2224,94.5,1.07
 5,proportionator_z,-2.5433,158.7001,100.0,5.68
+5,disagreement_z,-0.6498,145.1983,99.9,6.78
 10,uniform,-0.9225,257.5419,99.2,1.00
 10,entropy,2.9842,216.7768,99.8,1.41
 10,disagreement_only,216.9290,216.9290,100.0,
@@ -13,6 +14,7 @@ budget_pct,policy,bias_ml2,rmse_ml2,sign_pct,vrf_vs_uniform
 10,disagreement_pps,2.1755,124.3325,100.0,4.29
 10,systematic_z,3.3820,160.2599,100.0,2.58
 10,proportionator_z,0.0794,89.1304,100.0,8.35
+10,disagreement_z,2.5274,95.6954,100.0,7.25
 15,uniform,1.3115,194.8222,100.0,1.00
 15,entropy,-0.2207,175.5069,100.0,1.23
 15,disagreement_only,141.1180,141.1180,100.0,
@@ -20,6 +22,7 @@ budget_pct,policy,bias_ml2,rmse_ml2,sign_pct,vrf_vs_uniform
 15,disagreement_pps,0.2645,98.2262,100.0,3.93
 15,systematic_z,-3.5129,158.9865,100.0,1.50
 15,proportionator_z,1.3021,76.3120,100.0,6.52
+15,disagreement_z,1.7177,72.0222,100.0,7.32
 20,uniform,-2.4510,169.3298,100.0,1.00
 20,entropy,6.4560,138.6972,100.0,1.49
 20,disagreement_only,92.5506,92.5506,100.0,
@@ -27,6 +30,7 @@ budget_pct,policy,bias_ml2,rmse_ml2,sign_pct,vrf_vs_uniform
 20,disagreement_pps,-0.8015,78.6375,100.0,4.64
 20,systematic_z,1.0212,97.5421,100.0,3.01
 20,proportionator_z,0.0881,49.7279,100.0,11.59
+20,disagreement_z,-1.6072,57.8312,100.0,8.58
 30,uniform,-2.1010,134.2734,100.0,1.00
 30,entropy,2.6587,109.3071,100.0,1.51
 30,disagreement_only,31.4855,31.4855,100.0,
@@ -34,3 +38,4 @@ budget_pct,policy,bias_ml2,rmse_ml2,sign_pct,vrf_vs_uniform
 30,disagreement_pps,0.5924,56.7031,100.0,5.61
 30,systematic_z,0.7106,67.8676,100.0,3.91
 30,proportionator_z,0.4060,37.8663,100.0,12.57
+30,disagreement_z,0.3731,36.2256,100.0,13.74

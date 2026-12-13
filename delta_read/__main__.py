@@ -51,6 +51,7 @@ def replay_file(replay_path: Path, write_csvs: Path | None = None) -> dict[str, 
         "include_disagreement_pps": True,
         "include_systematic_z": True,
         "include_proportionator_z": True,
+        "include_disagreement_z": True,
     }
     if isinstance(raw, list):
         return monte_carlo_benchmark(_coerce_records(raw), **bench_kw)

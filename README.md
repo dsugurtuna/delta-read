@@ -14,14 +14,15 @@ In the frozen 15%-slab training pair ([`pilot/slabs.json`](pilot/slabs.json), SH
 | DeltaRead (shuffled PPS) | 105.49 | −0.89 | 100.0% | 3.41x |
 | Disagreement PPS | 98.23 | +0.26 | 100.0% | 3.93x |
 | **Proportionator z (ordered PPS)** | **76.31** | +1.30 | **100.0%** | **6.52x** |
+| **Disagreement z (ordered PPS, no entropy)** | **72.02** | +1.72 | **100.0%** | **7.32x** |
 | Disagreement only (top-k) | 141.12 | +141.12 | 100.0% | — |
 
-Across all **6 model pairs × 5 budgets (30 conditions)** in [`pilot/pairs.csv`](pilot/pairs.csv):
+Across all **6 model pairs × 5 budgets (30 exploratory conditions on the same 9 scans and 4 models, not 30 independent validations)** in [`pilot/pairs.csv`](pilot/pairs.csv):
 
-* **Why we tested an adversarial Cavalieri baseline:** Shuffling slab order before systematic sampling (`delta_read`) discards axial autocorrelation, losing to plain Cavalieri (`systematic_z`) in **8 of 30** conditions (for example `swin_15` vs `swin_100` at 10%–30% and `resunet_100` vs `swin_100` at 30%). Preserving natural z-order with DeltaRead's weights (`proportionator_z`) beat every unbiased comparator in **30/30** conditions (**2.14x–34.26x** variance reduction vs. uniform sampling).
-* **Close-pair discrimination:** On the hardest close pair (`resunet_15` vs `resunet_100`, `G_true = +13.4133 mL²`), 30%-budget sign recovery improves from **77.0%** (`uniform`, RMSE `17.80 mL²`) and **81.8%** (`systematic_z`, `14.12 mL²`) to **87.8%** (`delta_read`, `11.50 mL²`) and **99.4%** (`proportionator_z`, `5.02 mL²`, `12.57x` variance reduction).
+* **Why we tested an adversarial Cavalieri baseline:** Shuffling slab order before systematic sampling (`delta_read`) discards axial ordering, losing to plain Cavalieri (`systematic_z`) in **8 of 30** conditions (for example `swin_15` vs `swin_100` at 10%–30% and `resunet_100` vs `swin_100` at 30%). Preserving natural z-order with weighted PPS beat all unordered/uniform baselines: the primary gain comes from **disagreement-weighted PPS + preserving axial z-order** rather than the entropy term, with `proportionator_z` edging out pure `disagreement_z` in **21/30** conditions while `disagreement_z` wins in **9/30** (including the 15% main pair: `72.02` vs. `76.31 mL²`).
+* **Close-pair discrimination:** On the hardest close pair (`resunet_15` vs `resunet_100`, `G_true = +13.4133 mL²`), 30%-budget agreement with this 9-scan panel's full-label sign improves from **77.0%** (`uniform`, RMSE `17.80 mL²`) and **81.8%** (`systematic_z`, `14.12 mL²`) to **87.8%** (`delta_read`, `11.50 mL²`) and **99.4%** (`proportionator_z`, `5.02 mL²`, `12.57x` variance reduction); this measures recovery of the panel's full-label ranking rather than population-level generalization.
 
-> **Important caveats:** This is a retrospective simulation on fixed pre-computed predictions over nine test scans inspected during development. Budgets count annotated slabs, not radiologist reading hours; AeroPath airway reference labels were initialized by BronchiNet and manually corrected by a pulmonologist. Because the four networks differed in architecture, pretraining, optimization, and patch exposure (`7,200` / `17,280` vs. `2,160` patches), their metrics reflect cheap diagnostic predictors rather than an architectural benchmark. Full evidence: [`pilot/slabs.json`](pilot/slabs.json) · [`pilot/models.csv`](pilot/models.csv) · [`pilot/observed.csv`](pilot/observed.csv) · [`pilot/pairs.csv`](pilot/pairs.csv) · [`pilot/README.md`](pilot/README.md).
+> **Important caveats:** This is a retrospective simulation on fixed pre-computed predictions over nine test scans inspected during development. Budgets count annotated slabs, not radiologist reading hours; AeroPath airway reference labels were initialized by BronchiNet, manually corrected by a trained engineer under pulmonologist supervision, and verified by a pulmonologist. Reference masks informed the bounding-box crop used during training of the pilot predictors ([`archive/training/aeropath.py`](archive/training/aeropath.py)); this does not invalidate the sampling comparison on frozen predictions, but the training pipeline is not label-free end to end. Because the four networks differed in architecture, pretraining, optimization, and patch exposure (`7,200` / `17,280` vs. `2,160` patches), their metrics reflect cheap diagnostic predictors rather than an architectural benchmark. Full evidence: [`pilot/slabs.json`](pilot/slabs.json) · [`pilot/models.csv`](pilot/models.csv) · [`pilot/observed.csv`](pilot/observed.csv) · [`pilot/pairs.csv`](pilot/pairs.csv) · [`pilot/README.md`](pilot/README.md).
 
 ## Statistical lineage and design
 
@@ -87,5 +88,7 @@ Non-core development scripts and negative or withdrawn experiments live under [a
 * Bertels et al., *Theoretical analysis and experimental validation of volume bias of soft Dice optimized segmentation maps in the context of inherent uncertainty*, Medical Image Analysis, 67 (2021), 101833.
 * Horvitz and Thompson, [A generalization of sampling without replacement from a finite universe](https://doi.org/10.1080/01621459.1952.10483446).
 * Zhao et al., [RIDER Lung CT v3](https://doi.org/10.7937/k9/tcia.2015.u1x8a5nr).
+
+Zenodo archive (v0.2.0): https://doi.org/10.5281/zenodo.25154446
 
 Research software for method development. Code is distributed under the [MIT License](LICENSE); datasets retain their original licences.

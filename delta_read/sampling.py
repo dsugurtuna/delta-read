@@ -125,6 +125,9 @@ def select_slabs(
     if policy == "disagreement_pps":
         pi = compute_pps_inclusion_probs(rec["sym"], n, 0.20)
         return systematic_randomized_pps(pi, rng), pi
+    if policy == "disagreement_z":
+        pi = compute_pps_inclusion_probs(rec["sym"], n, 0.20)
+        return systematic_ordered_pps(pi, rng), pi
     if policy == "entropy":
         pi = compute_pps_inclusion_probs(rec["ent"], n, 0.20)
         return systematic_randomized_pps(pi, rng), pi
@@ -165,6 +168,7 @@ def monte_carlo_benchmark(
     include_disagreement_pps: bool = False,
     include_systematic_z: bool = False,
     include_proportionator_z: bool = False,
+    include_disagreement_z: bool = False,
 ) -> dict[str, Any]:
     if not records or n_trials < 2 or not all(0 < b <= 1 for b in budgets):
         raise ValueError("require records, at least two trials and budgets in (0,1]")
@@ -175,7 +179,9 @@ def monte_carlo_benchmark(
         policies = policies + ("systematic_z",)
     if include_proportionator_z:
         policies = policies + ("proportionator_z",)
-    _extra_stream_id = {"systematic_z": 1, "proportionator_z": 2}
+    if include_disagreement_z:
+        policies = policies + ("disagreement_z",)
+    _extra_stream_id = {"systematic_z": 1, "proportionator_z": 2, "disagreement_z": 3}
     if len({round(b * 100) for b in budgets}) != len(budgets):
         raise ValueError("budgets must have distinct rounded percentages")
     for r in records:

@@ -44,6 +44,7 @@ def plan(a, b, *, spacing, reads, seed, slab_slices=8, policy="delta_read"):
         "uniform",
         "entropy",
         "disagreement_pps",
+        "disagreement_z",
         "systematic_z",
         "proportionator_z",
     ):
