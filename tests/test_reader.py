@@ -206,6 +206,59 @@ class TestReader(unittest.TestCase):
             self.assertTrue((out_dir / "observed.csv").is_file())
             self.assertTrue((out_dir / "pairs.csv").is_file())
 
+    def test_plan_supports_z_ordered_policies(self):
+        for pol in ("systematic_z", "proportionator_z"):
+            p = plan(self.a, self.b, spacing=self.sp, reads=2, seed=11, policy=pol)
+            self.assertEqual(p["policy"], pol)
+            self.assertEqual(len(p["slabs"]), 2)
+            self.assertIsInstance(score(p, self.label(p)), float)
+
+    def test_frozen_slabs_reproduces_observed_and_pairs(self):
+        pilot_dir = Path(__file__).resolve().parents[1] / "pilot"
+        data = json.loads((pilot_dir / "slabs.json").read_text(encoding="utf-8"))
+        self.assertEqual(list(data["models"].keys()), ["resunet_15", "swin_15", "resunet_100", "swin_100"])
+        self.assertEqual(len(data["pairs"]), 6)
+        for recs in data["pairs"].values():
+            self.assertEqual(sum(len(r["y"]) for r in recs), 338)
+
+        with (pilot_dir / "observed.csv").open(encoding="utf-8") as f:
+            obs = {(r["budget_pct"], r["policy"]): r for r in csv.DictReader(f)}
+        with (pilot_dir / "pairs.csv").open(encoding="utf-8") as f:
+            pairs_csv = {(r["pair"], r["budget_pct"], r["policy"]): r for r in csv.DictReader(f)}
+        self.assertEqual(len(obs), 35)
+        self.assertEqual(len(pairs_csv), 210)
+
+        primary = [
+            {**r, **{k: np.asarray(r[k], dtype=np.float64) for k in ("a", "b", "y", "sym", "ent")}}
+            for r in data["pairs"]["resunet_15__vs__swin_15"]
+        ]
+        res = monte_carlo_benchmark(
+            primary,
+            include_disagreement_pps=True,
+            include_systematic_z=True,
+            include_proportionator_z=True,
+        )
+        for pol, st in res["by_budget"]["15%"].items():
+            self.assertAlmostEqual(st["rmse"], float(obs[("15", pol)]["rmse_ml2"]), places=3)
+            self.assertAlmostEqual(st["bias"], float(obs[("15", pol)]["bias_ml2"]), places=3)
+
+        close_recs = [
+            {**r, **{k: np.asarray(r[k], dtype=np.float64) for k in ("a", "b", "y", "sym", "ent")}}
+            for r in data["pairs"]["resunet_15__vs__resunet_100"]
+        ]
+        close_res = monte_carlo_benchmark(
+            close_recs,
+            budgets=(0.30,),
+            include_systematic_z=True,
+            include_proportionator_z=True,
+        )
+        for pol in ("systematic_z", "proportionator_z"):
+            self.assertAlmostEqual(
+                close_res["by_budget"]["30%"][pol]["rmse"],
+                float(pairs_csv[("resunet_15__vs__resunet_100", "30", pol)]["rmse_ml2"]),
+                places=3,
+            )
+
     def test_no_correction_for_deterministic_topk(self):
         selected, pi = select_slabs(
             "disagreement_only", self.rec, 2, np.random.default_rng(1)

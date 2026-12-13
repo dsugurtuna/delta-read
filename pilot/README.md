@@ -1,13 +1,19 @@
-# AeroPath pilot
+# AeroPath pilot (frozen offline evidence)
 
-`models.csv` and `observed.csv` record aggregate outputs from a V3 RTX PRO 6000 Blackwell run (SHA-256 prefix `445812c5e9178b06`). This retrospective simulation evaluated the full labelled airway tree after resampling at `1.0 mm` isotropic spacing across 27 AeroPath cases (`18` training / `9` held-out test, every third numeric case ID).
+[`slabs.json`](slabs.json) (SHA-256 prefix `c778d058278b9ed6`) freezes the slab-level volumes and sampling scores for all four V3 predictors trained on `1.0 mm` isotropic AeroPath HRCTs (`18` training / `9` held-out test cases, every third numeric case ID; `338` 8-slice slabs across the test panel) and all six unordered model pairs.
+
+Recompute [`models.csv`](models.csv), [`observed.csv`](observed.csv), and [`pairs.csv`](pairs.csv) locally on CPU with no GPU:
+
+```bash
+python -m delta_read --replay pilot/slabs.json --write-csvs pilot
+```
 
 ## Important methodological limits
 
-* **Training asymmetry:** Architecture, pretraining, learning rate, and total patch exposure differed across the 15% and 100% runs (`17,280` vs. `2,160` patches). Thin-mask recall uses morphological opening residuals rather than calibrated airway branch diameter. The resulting networks are test predictors, not a controlled architecture comparison.
-* **Label provenance:** AeroPath reference masks combine trachea/main bronchi with peripheral airways initialized by BronchiNet and manually corrected by a pulmonologist.
-* **Simulated slab budgets:** Budgets (`5%`–`30%`, `50` of `338` 8-slice slabs at `15%`) measure slab count, not radiologist reading speed or human interaction effects.
-* **Baseline scope:** `observed.csv` reports the original randomized-order `uniform`, `entropy`, `disagreement_only`, and `delta_read` runs. `delta_read.sampling` also supports deterministic z-order `systematic_z` (Cavalieri) and `proportionator_z` baselines via `python -m delta_read --replay slabs.json --write-csvs pilot` whenever a frozen `slabs.json` is replayed offline.
+* **Training asymmetry:** Architecture, pretraining, learning rate, and total patch exposure differed across models (`7,200` / `17,280` patches for `resunet_15` / `resunet_100` vs. `2,160` patches for `swin_15` / `swin_100`). Thin-mask recall uses morphological opening residuals rather than calibrated airway branch diameter. The four networks are test predictors, not a controlled architecture comparison.
+* **Label provenance:** AeroPath reference masks combine trachea and main bronchi with peripheral airways initialized by BronchiNet and manually corrected by a pulmonologist.
+* **Simulated slab budgets:** Budgets (`5%`–`30%`, `50` of `338` slabs at `15%`) measure slab count, not radiologist reading speed or human interaction effects.
+* **Shuffled vs. z-ordered sampling:** Shuffled `delta_read` lost to plain Cavalieri (`systematic_z`) in 8/30 conditions (`pairs.csv`) where losing axial ordering hurt more than non-uniform weights helped. Preserving z-order with the same weights (`proportionator_z`) beat all unbiased baselines in 30/30 conditions (`2.14x–34.26x` VRF).
 
 ## Negative results (moved to archive)
 

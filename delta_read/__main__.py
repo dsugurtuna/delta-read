@@ -67,6 +67,8 @@ def replay_file(replay_path: Path, write_csvs: Path | None = None) -> dict[str, 
             model_rows = [
                 {
                     "model": name,
+                    "steps": m.get("steps", ""),
+                    "batch_size": m.get("batch_size", ""),
                     "dice": f"{m['dice']:.4f}",
                     "distal_recall": f"{m['distal_recall']:.4f}",
                     "volume_rmse_ml": f"{m['vol_rmse_ml']:.3f}",
@@ -76,7 +78,7 @@ def replay_file(replay_path: Path, write_csvs: Path | None = None) -> dict[str, 
             ]
             _write_csv(
                 write_csvs / "models.csv",
-                ["model", "dice", "distal_recall", "volume_rmse_ml", "ratio_rmse_ml_per_l"],
+                ["model", "steps", "batch_size", "dice", "distal_recall", "volume_rmse_ml", "ratio_rmse_ml_per_l"],
                 model_rows,
             )
 
@@ -100,12 +102,7 @@ def replay_file(replay_path: Path, write_csvs: Path | None = None) -> dict[str, 
                     all_pair_rows.append(
                         {"pair": pair_name, "g_true_ml2": f"{res['g_true_mean']:.4f}", **base_row}
                     )
-                    if pair_name == primary_pair and pol in (
-                        "uniform",
-                        "entropy",
-                        "disagreement_only",
-                        "delta_read",
-                    ):
+                    if pair_name == primary_pair:
                         primary_rows.append(base_row)
         if primary_rows:
             _write_csv(

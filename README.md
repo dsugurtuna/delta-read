@@ -2,21 +2,26 @@
 
 **How big is the difference in squared volume error between two 3D segmentation models?** A reader can estimate it from selected axial slabs without reading every slice. DeltaRead prepares the intervals without ground-truth labels and scores the volumes returned for those intervals.
 
-## Retrospective pilot on AeroPath (9 test cases, simulated reads)
+## Frozen pilot on AeroPath (9 test cases, 338 slabs, offline replayable)
 
-Two cheap pilot predictors trained with 15% slab supervision had nearly identical Dice scores (**0.7479 and 0.7489**), yet their full airway volume RMSEs were 15.245 and 22.345 mL. The full-reference MSE contrast between them was −266.8763 mL².
+In the frozen 15%-slab training pair ([`pilot/slabs.json`](pilot/slabs.json), SHA-256 `c778d058278b9ed6`), two cheap pilot predictors (`resunet_15` and `swin_15`) scored **0.7880 and 0.7456** mean Dice with airway volume RMSEs of **7.503 and 23.901 mL** (`G_true = −514.9364 mL²`). Across all 2,000 simulated draws at a 15% slab budget (`50` of `338` 8-slice slabs at `1.0 mm` spacing):
 
-Across 2,000 simulated draws on those nine held-out AeroPath scans, each policy received a budget of 50 of 338 axial slabs (`1.0 mm` spacing, 8-slice slabs):
+| Sampling policy | Contrast RMSE (mL²) | Bias (mL²) | Correct sign | Variance ratio |
+|---|---:|---:|---:|---:|
+| Uniform | 194.82 | +1.31 | 100.0% | 1.00x |
+| Systematic z (Cavalieri) | 158.99 | −3.51 | 100.0% | 1.50x |
+| Entropy PPS | 175.51 | −0.22 | 100.0% | 1.23x |
+| DeltaRead (shuffled PPS) | 105.49 | −0.89 | 100.0% | 3.41x |
+| Disagreement PPS | 98.23 | +0.26 | 100.0% | 3.93x |
+| **Proportionator z (ordered PPS)** | **76.31** | +1.30 | **100.0%** | **6.52x** |
+| Disagreement only (top-k) | 141.12 | +141.12 | 100.0% | — |
 
-| Sampling policy | Contrast RMSE (mL²) | Bias (mL²) | Correct sign |
-|---|---:|---:|---:|
-| Uniform | 118.59 | +1.34 | 99.7% |
-| Entropy | 92.70 | +2.49 | 99.9% |
-| DeltaRead | **70.60** | +2.66 | 100.0% |
+Across all **6 model pairs × 5 budgets (30 conditions)** in [`pilot/pairs.csv`](pilot/pairs.csv):
 
-At that 15% budget, empirical contrast RMSE dropped 40.5% vs. uniform random sampling (2.82x variance reduction) and 23.8% vs. entropy PPS. A deterministic top-disagreement policy always recovered the sign while suffering +111.36 mL² bias from unadjusted selection.
+* **Why we tested an adversarial Cavalieri baseline:** Shuffling slab order before systematic sampling (`delta_read`) discards axial autocorrelation, losing to plain Cavalieri (`systematic_z`) in **8 of 30** conditions (for example `swin_15` vs `swin_100` at 10%–30% and `resunet_100` vs `swin_100` at 30%). Preserving natural z-order with DeltaRead's weights (`proportionator_z`) beat every unbiased comparator in **30/30** conditions (**2.14x–34.26x** variance reduction vs. uniform sampling).
+* **Close-pair discrimination:** On the hardest close pair (`resunet_15` vs `resunet_100`, `G_true = +13.4133 mL²`), 30%-budget sign recovery improves from **77.0%** (`uniform`, RMSE `17.80 mL²`) and **81.8%** (`systematic_z`, `14.12 mL²`) to **87.8%** (`delta_read`, `11.50 mL²`) and **99.4%** (`proportionator_z`, `5.02 mL²`, `12.57x` variance reduction).
 
-> **Important caveats:** This was a retrospective simulation on fixed pre-computed predictions over nine test cases reused during development. Budgets count annotated slabs, not radiologist reading hours; AeroPath airway reference labels were initialized with BronchiNet and manually corrected by a pulmonologist. Because the two pilot models differed in architecture, pretraining, optimization, and patch exposure (17,280 vs. 2,160 patches), their volume difference is not an architectural benchmark. Full [model metrics](pilot/models.csv), [all five budgets](pilot/observed.csv), and [protocol notes](pilot/README.md) describe those limits.
+> **Important caveats:** This is a retrospective simulation on fixed pre-computed predictions over nine test scans inspected during development. Budgets count annotated slabs, not radiologist reading hours; AeroPath airway reference labels were initialized by BronchiNet and manually corrected by a pulmonologist. Because the four networks differed in architecture, pretraining, optimization, and patch exposure (`7,200` / `17,280` vs. `2,160` patches), their metrics reflect cheap diagnostic predictors rather than an architectural benchmark. Full evidence: [`pilot/slabs.json`](pilot/slabs.json) · [`pilot/models.csv`](pilot/models.csv) · [`pilot/observed.csv`](pilot/observed.csv) · [`pilot/pairs.csv`](pilot/pairs.csv) · [`pilot/README.md`](pilot/README.md).
 
 ## Statistical lineage and design
 
@@ -32,27 +37,21 @@ Positive $G$ favours $B$. Notice that $Y^2$ cancels algebraically, leaving an ad
 \widehat G=2(B-A)\sum_{k\in S}\frac{Y_k-M_k}{\pi_k}.
 ```
 
-This is a design-based **Horvitz–Thompson difference estimator** (Horvitz & Thompson, 1952; Särndal model-assisted survey sampling): model disagreement and entropy shape $\pi_k$ without seeing $Y$, while unbiasedness rests solely on the randomization design (analogous to PROCOVA in clinical trials). Related literature includes the stereological **proportionator** (Gardi, Nyengaard & Gundersen, 2008), low-budget model comparison (Sawade et al., 2012), Active Testing (Kossen et al., 2021), and Active Statistical Inference (Zrnic & Candès, 2024).
+This is a design-based **Horvitz–Thompson difference estimator** (Horvitz & Thompson, 1952; Särndal model-assisted survey sampling): model disagreement and entropy shape $\pi_k$ without seeing $Y$, while unbiasedness rests solely on the randomization design (analogous to PROCOVA in clinical trials). Related work includes the stereological **proportionator** (Gardi, Nyengaard & Gundersen, 2008), low-budget model comparison (Sawade et al., 2012), Active Testing (Kossen et al., 2021), and Active Statistical Inference (Zrnic & Candès, 2024).
 
-* **Why randomized vs. z-ordered sampling:** `delta_read` uses Hartley–Rao systematic PPS on a random slab order (`systematic_randomized_pps`), whereas stereology often preserves anatomical z-order (Cavalieri systematic sampling). Both z-ordered baselines (`systematic_z` and `proportionator_z`) are built into `delta_read.sampling` so any frozen slab table can test whether spatial autocorrelation favours z-ordered Cavalieri sampling over disagreement-weighted PPS.
-* **Why compare volume error alongside Dice:** Soft-Dice training can introduce systematic volumetric bias under structural or boundary uncertainty (Bertels et al., *Medical Image Analysis* 67, 2021, 101833).
+* **Why compare volume alongside Dice:** Soft-Dice optimization can introduce systematic volumetric bias under structural uncertainty (Bertels et al., *Medical Image Analysis* 67, 2021, 101833).
 * **Assumptions:** Unbiasedness holds under fixed predictions, additive reference volumes, and consistent annotation between partial slabs and full scans. Single-case sparse estimates remain noisy; no per-case confidence intervals or clinical equivalence claims are made.
 
-## Run it locally
+## Reproduce every number locally (no GPU needed)
 
-Python 3.10+ and NumPy are enough for the core package and tests.
+Python 3.10+ and NumPy are enough to verify the core package, unit tests, and the full 6-pair frozen benchmark in seconds:
 
 ```bash
 python -m pip install .
 python -m delta_read
-python -m unittest discover -s tests
-python -m unittest discover -s archive/rider
-```
-
-The CLI also replays a saved single-pair `records.json` or multi-pair `slabs.json` offline in seconds:
-
-```bash
-python -m delta_read --replay path/to/slabs.json --write-csvs pilot
+python -m delta_read --replay pilot/slabs.json --write-csvs pilot
+python -m unittest discover -s tests -v
+python -m unittest discover -s archive/rider -v
 ```
 
 ## Use your own maps
@@ -64,7 +63,8 @@ from delta_read import plan, score
 rng = np.random.default_rng(42)
 a = rng.random((96, 32, 32))
 b = a**1.2
-p = plan(a, b, spacing=(1.0, 0.8, 0.8), reads=4, seed=9)
+# Use policy="proportionator_z" when adjacent axial slices correlate smoothly.
+p = plan(a, b, spacing=(1.0, 0.8, 0.8), reads=4, seed=9, policy="proportionator_z")
 
 intervals = [s["z"] for s in p["slabs"]]
 readings = {lo: ml for (lo, hi), ml in zip(intervals, [2.2, 2.5, 2.0, 2.4])}

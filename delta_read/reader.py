@@ -39,7 +39,14 @@ def plan(a, b, *, spacing, reads, seed, slab_slices=8, policy="delta_read"):
     rec, spans = summarize(a, b, spacing=spacing, slab_slices=slab_slices)
     if not isinstance(reads, Integral) or not 1 <= reads <= len(spans):
         raise ValueError("reads must be between 1 and the slab count")
-    if policy not in ("delta_read", "uniform", "entropy", "disagreement_pps"):
+    if policy not in (
+        "delta_read",
+        "uniform",
+        "entropy",
+        "disagreement_pps",
+        "systematic_z",
+        "proportionator_z",
+    ):
         raise ValueError("use a probability sampling policy")
     selected, pi = select_slabs(policy, rec, reads, np.random.default_rng(seed))
     return {

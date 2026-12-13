@@ -1,5 +1,5 @@
-model,training_slab_pct,params,steps,batch_size,dice,thin_mask_recall,volume_rmse_ml,ratio_rmse_ml_per_l
-ResUNet,15,1205727,240,72,0.7479,0.2154,15.245,3.021
-SSL_SwinUNETR,15,62186708,360,6,0.7489,0.4236,22.345,4.436
-ResUNet,100,1205727,240,72,0.8326,0.2164,6.480,1.408
-SSL_SwinUNETR,100,62186708,360,6,0.8134,0.4153,14.070,2.849
+model,steps,batch_size,dice,distal_recall,volume_rmse_ml,ratio_rmse_ml_per_l
+resunet_15,240,30,0.7880,0.1954,7.503,1.785
+swin_15,360,6,0.7456,0.4071,23.901,4.639
+resunet_100,240,72,0.8439,0.2201,6.549,1.460
+swin_100,360,6,0.7909,0.3772,15.906,3.179
