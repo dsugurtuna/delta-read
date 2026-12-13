@@ -1,0 +1,200 @@
+{
+  "full_digest": {
+    "eligible_patients": 32,
+    "ambiguous_top_two": 15,
+    "always_cross_date": [
+      "RIDER-1129164940",
+      "RIDER-1346917136",
+      "RIDER-2539508879"
+    ],
+    "possible_pairs": {
+      "RIDER-1129164940": 1,
+      "RIDER-1225316081": 1,
+      "RIDER-1286684383": 3,
+      "RIDER-1332496276": 1,
+      "RIDER-1344011628": 3,
+      "RIDER-1346917136": 2,
+      "RIDER-1500037140": 1,
+      "RIDER-1532432635": 3,
+      "RIDER-1760553574": 1,
+      "RIDER-1801720707": 1,
+      "RIDER-1825099523": 1,
+      "RIDER-1867199702": 1,
+      "RIDER-2016615262": 6,
+      "RIDER-2073083717": 1,
+      "RIDER-2151469008": 1,
+      "RIDER-2283289298": 1,
+      "RIDER-2357766186": 1,
+      "RIDER-2539508879": 1,
+      "RIDER-2541949645": 1,
+      "RIDER-2619750334": 28,
+      "RIDER-2655999012": 3,
+      "RIDER-2669524182": 15,
+      "RIDER-2799584460": 15,
+      "RIDER-3023568408": 1,
+      "RIDER-3115188676": 1,
+      "RIDER-3152132495": 5,
+      "RIDER-3160137230": 6,
+      "RIDER-5195703382": 3,
+      "RIDER-6324870494": 1,
+      "RIDER-8509201188": 6,
+      "RIDER-9762593735": 3,
+      "RIDER-9763310455": 3
+    }
+  },
+  "release_2024_only": {
+    "eligible_patients": 32,
+    "ambiguous_top_two": 8,
+    "always_cross_date": [
+      "RIDER-1129164940",
+      "RIDER-1346917136",
+      "RIDER-2539508879"
+    ],
+    "possible_pairs": {
+      "RIDER-1129164940": 1,
+      "RIDER-1225316081": 1,
+      "RIDER-1286684383": 1,
+      "RIDER-1332496276": 1,
+      "RIDER-1344011628": 1,
+      "RIDER-1346917136": 2,
+      "RIDER-1500037140": 1,
+      "RIDER-1532432635": 1,
+      "RIDER-1760553574": 1,
+      "RIDER-1801720707": 1,
+      "RIDER-1825099523": 1,
+      "RIDER-1867199702": 1,
+      "RIDER-2016615262": 3,
+      "RIDER-2073083717": 1,
+      "RIDER-2151469008": 1,
+      "RIDER-2283289298": 1,
+      "RIDER-2357766186": 1,
+      "RIDER-2539508879": 1,
+      "RIDER-2541949645": 1,
+      "RIDER-2619750334": 15,
+      "RIDER-2655999012": 1,
+      "RIDER-2669524182": 6,
+      "RIDER-2799584460": 6,
+      "RIDER-3023568408": 1,
+      "RIDER-3115188676": 1,
+      "RIDER-3152132495": 3,
+      "RIDER-3160137230": 3,
+      "RIDER-5195703382": 1,
+      "RIDER-6324870494": 1,
+      "RIDER-8509201188": 3,
+      "RIDER-9762593735": 1,
+      "RIDER-9763310455": 1
+    }
+  },
+  "selection_replay_not_historical_cache": {
+    "RIDER-1129164940": "different_recorded_dates",
+    "RIDER-1225316081": "repeat_candidate_reversed",
+    "RIDER-1286684383": "mixed_release",
+    "RIDER-1332496276": "repeat_candidate_reversed",
+    "RIDER-1344011628": "possible_reissue_check_pixels"
+  },
+  "candidates": [
+    {
+      "patient": "RIDER-1225316081",
+      "comparison": "repeat_standard",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.76888685014275187323955573160132584042",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.159357910695311700666908398353360548565",
+      "elapsed_s": 774,
+      "spacing_change": true
+    },
+    {
+      "patient": "RIDER-1225316081",
+      "comparison": "repeat_lung",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.213662693476049984576932510254664005046",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.81274062184839942804462289193379942232",
+      "elapsed_s": 774,
+      "spacing_change": true
+    },
+    {
+      "patient": "RIDER-1286684383",
+      "comparison": "repeat_standard",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.182979531566950024191880965252655138460",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.33237741040975768919662980669765998928",
+      "elapsed_s": 396,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1286684383",
+      "comparison": "repeat_lung",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.6897266174345657680323736557995945333",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.155756074263290267025475369161925485918",
+      "elapsed_s": 396,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1286684383",
+      "comparison": "kernel_first",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.182979531566950024191880965252655138460",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.6897266174345657680323736557995945333",
+      "elapsed_s": 0,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1286684383",
+      "comparison": "kernel_second",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.33237741040975768919662980669765998928",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.155756074263290267025475369161925485918",
+      "elapsed_s": 0,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1332496276",
+      "comparison": "repeat_standard",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.168290458488288867706212895535534000401",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.282625286013752935347400590655216667825",
+      "elapsed_s": 500,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1332496276",
+      "comparison": "repeat_lung",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.306808390231869187293738094004663424898",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.69320875810576862831122595390081325473",
+      "elapsed_s": 500,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1344011628",
+      "comparison": "repeat_standard",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.153296680816842173450095359795514192997",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.105361722890647454605042923820904063657",
+      "elapsed_s": 348,
+      "spacing_change": true
+    },
+    {
+      "patient": "RIDER-1344011628",
+      "comparison": "repeat_lung",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.16314277036145785482868703327830275630",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.192726793327801818207759297953339194980",
+      "elapsed_s": 348,
+      "spacing_change": true
+    },
+    {
+      "patient": "RIDER-1344011628",
+      "comparison": "kernel_first",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.153296680816842173450095359795514192997",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.16314277036145785482868703327830275630",
+      "elapsed_s": 0,
+      "spacing_change": false
+    },
+    {
+      "patient": "RIDER-1344011628",
+      "comparison": "kernel_second",
+      "from_uid": "1.3.6.1.4.1.14519.5.2.1.105361722890647454605042923820904063657",
+      "to_uid": "1.3.6.1.4.1.14519.5.2.1.192726793327801818207759297953339194980",
+      "elapsed_s": 0,
+      "spacing_change": false
+    }
+  ],
+  "withheld": {
+    "RIDER-1129164940": "expected two timed acquisitions with two kernels each",
+    "RIDER-1225316081/kernel_first": "geometry_mismatch",
+    "RIDER-1225316081/kernel_second": "geometry_mismatch",
+    "RIDER-1332496276/kernel_first": "geometry_mismatch",
+    "RIDER-1332496276/kernel_second": "geometry_mismatch"
+  }
+}

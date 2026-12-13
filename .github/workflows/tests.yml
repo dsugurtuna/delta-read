@@ -1,0 +1,29 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest discover -s rider -v
+      - run: python rider/rider_pairs.py | diff -u rider/replay.json -
+      - name: Run the installed package outside the checkout
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m delta_read
