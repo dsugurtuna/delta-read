@@ -1,4 +1,4 @@
-"""AeroPath training and model comparison. Run with python -m pilot.aeropath."""
+"""AeroPath training and model comparison. Run with python -m archive.training.aeropath."""
 
 import argparse
 import gc

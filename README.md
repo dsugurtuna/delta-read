@@ -1,94 +1,142 @@
 # DeltaRead
 
-**How big is the difference in squared volume error between two 3D segmentation models?** A reader can estimate it from selected axial slabs without reading every slice. DeltaRead prepares the intervals without ground-truth labels and scores the volumes returned for those intervals.
+[![Tests](https://github.com/dsugurtuna/delta-read/actions/workflows/tests.yml/badge.svg)](https://github.com/dsugurtuna/delta-read/actions/workflows/tests.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25154446.svg)](https://doi.org/10.5281/zenodo.25154446)
 
-## Frozen pilot on AeroPath (9 test cases, 338 slabs, offline replayable)
+Two AI models measure the airways on the same CT scan and give two different volumes. Which one is closer to the truth? To find out, a person has to draw the airways by hand on hundreds of slices.
 
-In the frozen 15%-slab training pair ([`pilot/slabs.json`](pilot/slabs.json), SHA-256 `c778d058278b9ed6`), two cheap pilot predictors (`resunet_15` and `swin_15`) scored **0.7880 and 0.7456** mean Dice with airway volume RMSEs of **7.503 and 23.901 mL** (`G_true = −514.9364 mL²`). Across all 2,000 simulated draws at a 15% slab budget (`50` of `338` 8-slice slabs at `1.0 mm` spacing):
+DeltaRead asks for only a few pieces of each scan. A piece where the two models disagree is more likely to be picked. The picks stay spread from top to bottom. The maths then corrects for the uneven odds, so neither model gets an unfair push.
 
-| Sampling policy | Contrast RMSE (mL²) | Bias (mL²) | Correct sign | Variance ratio |
-|---|---:|---:|---:|---:|
-| Uniform | 194.82 | +1.31 | 100.0% | 1.00x |
-| Systematic z (Cavalieri) | 158.99 | −3.51 | 100.0% | 1.50x |
-| Entropy PPS | 175.51 | −0.22 | 100.0% | 1.23x |
-| DeltaRead (shuffled PPS) | 105.49 | −0.89 | 100.0% | 3.41x |
-| Disagreement PPS | 98.23 | +0.26 | 100.0% | 3.93x |
-| **Proportionator z (ordered PPS)** | **76.31** | +1.30 | **100.0%** | **6.52x** |
-| **Disagreement z (ordered PPS, no entropy)** | **72.02** | +1.72 | **100.0%** | **7.32x** |
-| Disagreement only (top-k) | 141.12 | +141.12 | 100.0% | — |
+![Which pieces are picked on one scan, and the error for three ways of picking](figures/which_pieces.png)
 
-Across all **6 model pairs × 5 budgets (30 exploratory conditions on the same 9 scans and 4 models, not 30 independent validations)** in [`pilot/pairs.csv`](pilot/pairs.csv):
+## In short
 
-* **Why we tested an adversarial Cavalieri baseline:** Shuffling slab order before systematic sampling (`delta_read`) discards axial ordering, losing to plain Cavalieri (`systematic_z`) in **8 of 30** conditions (for example `swin_15` vs `swin_100` at 10%–30% and `resunet_100` vs `swin_100` at 30%). Preserving natural z-order with weighted PPS beat all unordered/uniform baselines: the primary gain comes from **disagreement-weighted PPS + preserving axial z-order** rather than the entropy term, with `proportionator_z` edging out pure `disagreement_z` in **21/30** conditions while `disagreement_z` wins in **9/30** (including the 15% main pair: `72.02` vs. `76.31 mL²`).
-* **Close-pair discrimination:** On the hardest close pair (`resunet_15` vs `resunet_100`, `G_true = +13.4133 mL²`), 30%-budget agreement with this 9-scan panel's full-label sign improves from **77.0%** (`uniform`, RMSE `17.80 mL²`) and **81.8%** (`systematic_z`, `14.12 mL²`) to **87.8%** (`delta_read`, `11.50 mL²`) and **99.4%** (`proportionator_z`, `5.02 mL²`, `12.57x` variance reduction); this measures recovery of the panel's full-label ranking rather than population-level generalization.
+- **With 15% of the pieces drawn, the error of the comparison fell from 195 to 76 mL² against random picking.** That is 6.5 times less variance.
+- It beat random picking and even spacing in all 30 settings I tried: six pairs of models, five budgets. All 30 share the same nine scans, so they are not 30 separate proofs.
+- I trained the four 3D networks it compares, so the mistakes it has to find are real ones.
+- It is a simulation. The nine scans were already drawn in full, which let me check every answer. I had seen them while building the method, and nobody has timed a real reader yet.
 
-> **Important caveats:** This is a retrospective simulation on fixed pre-computed predictions over nine test scans inspected during development. Budgets count annotated slabs, not radiologist reading hours; AeroPath airway reference labels were initialized by BronchiNet, manually corrected by a trained engineer under pulmonologist supervision, and verified by a pulmonologist. Reference masks informed the bounding-box crop used during training of the pilot predictors ([`archive/training/aeropath.py`](archive/training/aeropath.py)); this does not invalidate the sampling comparison on frozen predictions, but the training pipeline is not label-free end to end. Because the four networks differed in architecture, pretraining, optimization, and patch exposure (`7,200` / `17,280` vs. `2,160` patches), their metrics reflect cheap diagnostic predictors rather than an architectural benchmark. Full evidence: [`pilot/slabs.json`](pilot/slabs.json) · [`pilot/models.csv`](pilot/models.csv) · [`pilot/observed.csv`](pilot/observed.csv) · [`pilot/pairs.csv`](pilot/pairs.csv) · [`pilot/README.md`](pilot/README.md).
+## The four networks
 
-## Statistical lineage and design
+I trained them to find airways on [AeroPath](https://huggingface.co/datasets/andreped/AeroPath), a public set of 27 chest CT scans. 18 scans were for training and 9 for testing.
 
-Let $A$ and $B$ be full-scan predicted volumes, $Y$ the full additive reference volume, and $M = (A + B)/2$. Define the per-case MSE contrast as
+| Network | Starts from | Labels it saw | Dice | Volume error | Thin airways found |
+| --- | --- | ---: | ---: | ---: | ---: |
+| ResUNet | scratch | 15% | 0.788 | 7.5 mL | 20% |
+| ResUNet | scratch | 100% | 0.844 | 6.5 mL | 22% |
+| Swin UNETR | self supervised weights | 15% | 0.746 | 23.9 mL | 41% |
+| Swin UNETR | self supervised weights | 100% | 0.791 | 15.9 mL | 38% |
+
+The ResUNet has 1.2 million parameters and the Swin UNETR has 62 million. Training all four took about 14 minutes on one GPU.
+
+They are test subjects, not a contest. They differ in size, in starting point and in how many patches they saw. Still, one score does not tell the whole story. On these nine scans the Swin networks found nearly twice as many thin airways, and their volume was off by more than twice as much.
+
+The training code is in [`archive/training/aeropath.py`](archive/training/aeropath.py).
+
+## How it works
+
+Take one scan. Model A says the volume is $A$, model B says $B$, and the truth is $Y$. The question is whose squared error is smaller:
 
 ```math
-G=(A-Y)^2-(B-Y)^2=2(B-A)(Y-M).
+G=(A-Y)^2-(B-Y)^2=2(B-A)(Y-M), \qquad M=\frac{A+B}{2}
 ```
 
-Positive $G$ favours $B$. Notice that $Y^2$ cancels algebraically, leaving an additive functional across slabs. For sampled slabs $S$, reference slab volumes $Y_k$, midpoint volumes $M_k$, and strictly positive inclusion probabilities $\pi_k$:
+If $G$ is positive, B is closer. $Y^2$ cancels out, so $G$ is a plain sum over the pieces of the scan. That is why a few pieces are enough to estimate it. If piece $k$ had probability $\pi_k$ of being picked, then
 
 ```math
-\widehat G=2(B-A)\sum_{k\in S}\frac{Y_k-M_k}{\pi_k}.
+\widehat G=2(B-A)\sum_{k\in S}\frac{Y_k-M_k}{\pi_k}
 ```
 
-This is a design-based **Horvitz–Thompson difference estimator** (Horvitz & Thompson, 1952; Särndal model-assisted survey sampling): model disagreement and entropy shape $\pi_k$ without seeing $Y$, while unbiasedness rests solely on the randomization design (analogous to PROCOVA in clinical trials). Related work includes the stereological **proportionator** (Gardi, Nyengaard & Gundersen, 2008), low-budget model comparison (Sawade et al., 2012), Active Testing (Kossen et al., 2021), and Active Statistical Inference (Zrnic & Candès, 2024).
+is right on average, whatever the models did. The models only decide where to look. They never decide the answer.
 
-* **Why compare volume alongside Dice:** Soft-Dice optimization can introduce systematic volumetric bias under structural uncertainty (Bertels et al., *Medical Image Analysis* 67, 2021, 101833).
-* **Assumptions:** Unbiasedness holds under fixed predictions, additive reference volumes, and consistent annotation between partial slabs and full scans. Single-case sparse estimates remain noisy; no per-case confidence intervals or clinical equivalence claims are made.
+This is the Horvitz Thompson estimator from survey sampling, applied to a difference. Microscopy has a close relative called the proportionator. In machine learning, the nearest ideas are active testing and active statistical inference. The papers are at the end.
 
-## Reproduce every number locally (no GPU needed)
+## What I tried
 
-Python 3.10+ and NumPy are enough to verify the core package, unit tests, and the full 6-pair frozen benchmark in seconds:
+The main pair is the two networks that saw 15% of the labels. Each scan is cut into pieces of 8 slices (8 mm), 338 in total, and 50 of them get drawn.
+
+| How the pieces are picked | Name in the code | Error (mL²) | Bias (mL²) | Variance against random |
+| --- | --- | ---: | ---: | ---: |
+| At random | `uniform` | 194.82 | +1.31 | 1.00x |
+| Evenly spaced | `systematic_z` | 158.99 | −3.51 | 1.50x |
+| By model uncertainty, shuffled | `entropy` | 175.51 | −0.22 | 1.23x |
+| By disagreement and uncertainty, shuffled | `delta_read` | 105.49 | −0.89 | 3.41x |
+| By disagreement, shuffled | `disagreement_pps` | 98.23 | +0.26 | 3.93x |
+| **By disagreement and uncertainty, in order** | `proportionator_z` | **76.31** | +1.30 | **6.52x** |
+| **By disagreement, in order** | `disagreement_z` | **72.02** | +1.72 | **7.32x** |
+| Only the pieces with the most disagreement | `disagreement_only` | 141.12 | +141.12 | not fair |
+
+- **Order matters.** My first version shuffled the pieces. It lost to plain even spacing in 8 of the 30 settings. Keeping the order from bottom to top fixed that.
+- **Uncertainty adds little.** The ordered method won 21 of the 30 settings with it and 9 without it. The table above is one of the 9.
+- **Taking only the biggest disagreements is a trap.** It looks smart and it is wrong by 141 mL² every time.
+- **The gain shows on close calls.** On the main pair every method names the right winner. On the closest pair, with 30% of the pieces drawn, random picking names it 77.0% of the time and the ordered method 99.4%.
+
+The method I recommend is `proportionator_z`. The default in the code is still my first version, `delta_read`, so pass the policy by name. All the numbers are in [`pilot/`](pilot/README.md).
+
+## Limits
+
+- Nine scans say little about other patients. The spread between patients is much larger than the error from drawing only some pieces.
+- A budget counts pieces, not a reader's time.
+- The AeroPath labels started from another model. A trained engineer corrected them and a pulmonologist checked them.
+- The training scans were cropped with the help of those labels. That does not touch the comparison of sampling methods.
+
+## Run it
+
+You need Python 3.10 or newer and NumPy. No GPU and no scans.
 
 ```bash
 python -m pip install .
 python -m delta_read
-python -m delta_read --replay pilot/slabs.json --write-csvs pilot
-python -m unittest discover -s tests -v
-python -m unittest discover -s archive/rider -v
 ```
 
-## Use your own maps
+That runs a small made up example. This works out every table in `pilot/` again, which takes about four minutes:
+
+```bash
+python -m delta_read --replay pilot/slabs.json --write-csvs pilot
+```
+
+The tests check the method, the tables and the numbers on this page. They run on every push.
+
+```bash
+python -m unittest discover -s tests
+```
+
+## Use it on your own models
 
 ```python
 import numpy as np
 from delta_read import plan, score
 
+# Probability maps from the two models, in z, y, x order
 rng = np.random.default_rng(42)
 a = rng.random((96, 32, 32))
 b = a**1.2
-# Use policy="proportionator_z" when adjacent axial slices correlate smoothly.
-p = plan(a, b, spacing=(1.0, 0.8, 0.8), reads=4, seed=9, policy="proportionator_z")
 
-intervals = [s["z"] for s in p["slabs"]]
-readings = {lo: ml for (lo, hi), ml in zip(intervals, [2.2, 2.5, 2.0, 2.4])}
-print(score(p, readings))
+# Which slices should the reader draw?
+p = plan(a, b, spacing=(1.0, 0.8, 0.8), reads=4, seed=9, policy="proportionator_z")
+print([s["z"] for s in p["slabs"]])
+
+# What the reader measured in each piece, in mL. A positive score means B is closer.
+volumes = [2.2, 2.5, 2.0, 2.4]
+print(score(p, {s["z"][0]: ml for s, ml in zip(p["slabs"], volumes)}))
 ```
 
-Arrays and spacing follow `z, y, x` order. Use independent seeds across patients and average contrasts with equal patient weight. Keep the internal plan separate from the annotator because it stores both model volumes and inclusion probabilities.
+Use a new seed for each patient and give every patient the same weight. Don't show the plan to the reader, because it holds both models' volumes.
 
-## Archive and negative results
+## Also in this repo
 
-Non-core development scripts and negative or withdrawn experiments live under [archive/](archive/README.md):
-
-* [Model training scripts (`archive/training/`)](archive/training/aeropath.py): GPU training code for the cheap pilot predictors; a negative longitudinal loss ablation (`2.847` vs `1.624 mL`) was halted.
-* [RIDER CT pairing audit (`archive/rider/`)](archive/rider/README.md): Shows why naive "two largest series" pairing mixes dates, releases, and reconstruction kernels across 32 subjects. Historical RIDER repeatability figures were withdrawn.
+- [`archive/rider/`](archive/rider/README.md) shows why taking the two largest CT series of a person mixes dates, releases and filters. It caught me too, so I withdrew my first repeat scan numbers. The proper study is [rider-airway-audit](https://github.com/dsugurtuna/rider-airway-audit).
+- A training loss for repeat visits made things worse (2.85 against 1.62 mL), so I stopped it.
 
 ## References
 
-* [AeroPath paper](https://pubmed.ncbi.nlm.nih.gov/39356679/) and [dataset](https://huggingface.co/datasets/andreped/AeroPath).
-* Tang et al., [Self-Supervised Pre-Training of Swin Transformers for 3D Medical Image Analysis](https://doi.org/10.1109/CVPR52688.2022.02007).
-* Bertels et al., *Theoretical analysis and experimental validation of volume bias of soft Dice optimized segmentation maps in the context of inherent uncertainty*, Medical Image Analysis, 67 (2021), 101833.
-* Horvitz and Thompson, [A generalization of sampling without replacement from a finite universe](https://doi.org/10.1080/01621459.1952.10483446).
-* Zhao et al., [RIDER Lung CT v3](https://doi.org/10.7937/k9/tcia.2015.u1x8a5nr).
+- Støverud et al., [AeroPath: an airway segmentation benchmark dataset](https://doi.org/10.1371/journal.pone.0311416), PLoS One, 2024. The scans and the airway labels.
+- Tang et al., [Self-supervised pre-training of Swin Transformers for 3D medical image analysis](https://doi.org/10.1109/CVPR52688.2022.02007), CVPR 2022. The starting weights.
+- Horvitz and Thompson, [A generalization of sampling without replacement from a finite universe](https://doi.org/10.1080/01621459.1952.10483446), 1952.
+- Gardi, Nyengaard and Gundersen, [The proportionator](https://doi.org/10.1016/j.compbiomed.2007.11.002), Computers in Biology and Medicine, 2008.
+- Sawade et al., [Active comparison of prediction models](https://papers.nips.cc/paper/4495-active-comparison-of-prediction-models), NIPS 2012.
+- Kossen et al., [Active testing](https://proceedings.mlr.press/v139/kossen21a.html), ICML 2021.
+- Zrnic and Candès, [Active statistical inference](https://proceedings.mlr.press/v235/zrnic24a.html), ICML 2024.
+- Bertels et al., [Volume bias of soft Dice optimized segmentation maps](https://doi.org/10.1016/j.media.2020.101833), Medical Image Analysis, 2021. Why a network trained on Dice can get the volume wrong.
 
-Zenodo archive (v0.2.0): https://doi.org/10.5281/zenodo.25154446
-
-Research software for method development. Code is distributed under the [MIT License](LICENSE); datasets retain their original licences.
+The code is under the [MIT License](LICENSE). The datasets keep their own licences.
