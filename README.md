@@ -79,6 +79,7 @@ The method I recommend is `proportionator_z`. The default in the code is still m
 - A budget counts pieces, not a reader's time.
 - The AeroPath labels started from another model. A trained engineer corrected them and a pulmonologist checked them.
 - The training scans were cropped with the help of those labels. That does not touch the comparison of sampling methods.
+- This is research, not clinical advice. Do not use it for a patient.
 
 ## Run it
 
@@ -139,4 +140,4 @@ Use a new seed for each patient and give every patient the same weight. Don't sh
 - Zrnic and Candès, [Active statistical inference](https://proceedings.mlr.press/v235/zrnic24a.html), ICML 2024.
 - Bertels et al., [Volume bias of soft Dice optimized segmentation maps](https://doi.org/10.1016/j.media.2020.101833), Medical Image Analysis, 2021. Why a network trained on Dice can get the volume wrong.
 
-The code is under the [MIT License](LICENSE). The datasets keep their own licences.
+The code is under the [MIT License](LICENSE). The data keep their own licences: AeroPath is CC BY 4.0, and so are the RIDER excerpts in [`archive/rider/`](archive/rider/README.md).
