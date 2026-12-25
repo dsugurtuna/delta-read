@@ -1,5 +1,7 @@
 # AeroPath pilot (frozen offline evidence)
 
+This folder holds the frozen numbers behind the front page: nine test scans, cut into 338 pieces and measured with four trained networks. One command works out every table from them again, on a laptop with no GPU.
+
 [`slabs.json`](slabs.json) (SHA-256 prefix `c778d058278b9ed6`) freezes the slab-level volumes and sampling scores for all four V3 predictors trained on `1.0 mm` isotropic AeroPath HRCTs (`18` training / `9` held-out test cases, every third numeric case ID; `338` 8-slice slabs across the test panel) and all six unordered model pairs.
 
 Recompute [`models.csv`](models.csv), [`observed.csv`](observed.csv), and [`pairs.csv`](pairs.csv) locally on CPU with no GPU:
